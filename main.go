@@ -53,10 +53,12 @@ func main() {
 	}
 
 	fileServer := http.FileServer(http.FS(distFS))
-	http.HandleFunc("/job/{id}", func(w http.ResponseWriter, r *http.Request) {
+	serveIndex := func(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = "/"
 		fileServer.ServeHTTP(w, r)
-	})
+	}
+	http.HandleFunc("/job/{id}", serveIndex)
+	http.HandleFunc("/ggc-decoder", serveIndex)
 	http.Handle("/", fileServer)
 	handler := securityHeaders(http.DefaultServeMux)
 

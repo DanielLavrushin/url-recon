@@ -11,8 +11,11 @@ function getJobIdFromURL(): string | null {
 }
 
 function updateURLPath(jobId: string | null) {
+  const { pathname } = globalThis.location
+  // Only clear the URL when it points at a job; other pages (e.g. /ggc-decoder) keep their path.
+  if (!jobId && !JOB_PATH_RE.test(pathname)) return
   const target = jobId ? `/job/${jobId}` : '/'
-  if (globalThis.location.pathname !== target) {
+  if (pathname !== target) {
     globalThis.history.replaceState({}, '', target)
   }
 }

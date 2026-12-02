@@ -1,0 +1,276 @@
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Box,
+  Divider,
+  IconButton,
+  Paper,
+  Stack,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import CheckIcon from "@mui/icons-material/Check";
+import {
+  buildHost,
+  buildRegex,
+  parseGgc,
+  segments,
+  type GgcInfo,
+  type RegexScope,
+} from "../utils/ggc";
+
+export const GGC_PATH = "/ggc-decoder";
+
+const mono = { fontFamily: "monospace" };
+
+function CodeBox({ label, value }: Readonly<{ label: string; value: string }>) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: 1,
+        pl: 2,
+        pr: 0.5,
+        py: 0.5,
+        border: 1,
+        borderColor: "divider",
+        borderRadius: 1,
+        bgcolor: "action.hover",
+      }}
+    >
+      <Typography component="code" sx={{ ...mono, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+        {value}
+      </Typography>
+      <Tooltip title={copied ? "Copied" : `Copy ${label}`}>
+        <IconButton
+          aria-label={`Copy ${label}`}
+          onClick={() => {
+            navigator.clipboard.writeText(value);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+          }}
+        >
+          {copied ? <CheckIcon fontSize="small" /> : <ContentCopyIcon fontSize="small" />}
+        </IconButton>
+      </Tooltip>
+    </Box>
+  );
+}
+
+// One column of the segment map: encoded slice on top, decoded value and its meaning below.
+function Column({
+  enc,
+  plain,
+  label,
+  muted,
+}: Readonly<{ enc: string; plain?: string; label?: string; muted?: boolean }>) {
+  return (
+    <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
+      <Typography
+        sx={{
+          ...mono,
+          fontSize: 18,
+          color: muted ? "text.disabled" : "text.secondary",
+          pb: 0.5,
+          borderBottom: 2,
+          borderColor: label ? "primary.main" : "transparent",
+          whiteSpace: "pre",
+        }}
+      >
+        {enc}
+      </Typography>
+      <Typography sx={{ ...mono, fontSize: 18, fontWeight: 600, pt: 0.5, minHeight: 32, whiteSpace: "pre" }}>
+        {plain ?? ""}
+      </Typography>
+      <Typography variant="caption" color="text.secondary" sx={{ minHeight: 20 }}>
+        {label ?? ""}
+      </Typography>
+    </Box>
+  );
+}
+
+function SegmentMap({ info }: Readonly<{ info: GgcInfo }>) {
+  return (
+    <Box
+      role="group"
+      aria-label="How the encoded host maps to the cluster name"
+      sx={{ display: "flex", flexWrap: "wrap", columnGap: 1.5, rowGap: 2 }}
+    >
+      {info.node && <Column enc={info.node} plain={info.node} label="node" />}
+      <Column enc={info.node ? "---sn-" : "sn-"} muted />
+      {segments(info.name, info.cluster).map((s, i) => (
+        <Column key={i} enc={s.enc} plain={s.plain} label={s.label} muted={!s.label && s.plain === "-"} />
+      ))}
+      {info.node && <Column enc=".googlevideo.com" muted />}
+    </Box>
+  );
+}
+
+function summary(info: GgcInfo): string {
+  const c = info.cluster;
+  if (c.kind === "offnet") return `Cache hosted inside ISP ${c.isp} (off-net), airport ${c.iata.toUpperCase()}, site ${c.index}`;
+  if (c.kind === "onnet") return `Google's own network (on-net), airport ${c.iata.toUpperCase()}, metro ${c.metro}, site ${c.site}`;
+  if (c.kind === "lc") return `lc-type cluster at airport ${c.iata.toUpperCase()}; what the other parts mean is not documented`;
+  return "Format not recognised, so the name is not broken into parts";
+}
+
+function scopeHint(info: GgcInfo, scope: RegexScope, host: string): string {
+  const c = info.cluster;
+  if (scope === "operator" && c.kind === "offnet") return `Matches every ${c.isp}-* cluster, on any node.`;
+  if (scope === "location" && c.kind === "offnet")
+    return `Matches every ISP cluster at ${c.iata.toUpperCase()} (*-${c.iata}*), on any node.`;
+  if (scope === "location" && c.kind === "lc")
+    return `Matches every lc cluster at ${c.iata.toUpperCase()} (lc${c.iata}*-*), on any node.`;
+  if (scope === "location" && c.kind === "onnet")
+    return `Matches every Google cluster at ${c.iata.toUpperCase()} (${c.iata}*), on any node.`;
+  const dotted = host.replace(/^(r+\d+)---/, "$1.");
+  return `Matches ${host}, ${dotted} and the same cluster on any other node.`;
+}
+
+function SectionTitle({ children }: Readonly<{ children: string }>) {
+  return (
+    <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600, mb: 1.5 }}>
+      {children}
+    </Typography>
+  );
+}
+
+export function GgcTool({ active }: Readonly<{ active: boolean }>) {
+  const [input, setInput] = useState(
+    () =>
+      new URLSearchParams(globalThis.location.search).get("host") ??
+      "rr6---sn-8ph2xajvh-n8vs.googlevideo.com"
+  );
+  const [node, setNode] = useState("");
+  const [scope, setScope] = useState<RegexScope>("cluster");
+
+  // Keep the address shareable: /ggc-decoder?host=<input> while this tab is shown.
+  useEffect(() => {
+    if (!active) return;
+    const q = input.trim() ? `?host=${encodeURIComponent(input.trim())}` : "";
+    globalThis.history.replaceState({}, "", GGC_PATH + q);
+  }, [active, input]);
+
+  const info = input.trim() ? parseGgc(input) : null;
+  const c = info?.cluster;
+  const scopeValid =
+    scope === "cluster" ||
+    (scope === "location" && c?.kind !== "unknown") ||
+    (scope === "operator" && c?.kind === "offnet");
+  const effectiveScope: RegexScope = scopeValid ? scope : "cluster";
+  const nodeValue = node || info?.node || "rr1";
+  const host = info ? buildHost(info.name, nodeValue) : "";
+
+  return (
+    <Paper sx={{ p: { xs: 2, sm: 3 }, mb: 4 }}>
+      <Typography variant="h6" component="h2" gutterBottom>
+        Google cache (GGC) host decoder
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        Paste a googlevideo.com host or URL to decode it, or type a cluster name
+        such as vimpelcom-svo3 to build its host.
+      </Typography>
+
+      <TextField
+        fullWidth
+        label="Host, URL or cluster name"
+        placeholder="rr6---sn-8ph2xajvh-n8vs.googlevideo.com"
+        value={input}
+        onChange={(e) => {
+          setInput(e.target.value);
+          setNode("");
+        }}
+        error={!!input.trim() && !info}
+        helperText={
+          input.trim() && !info
+            ? "Not a googlevideo host or cluster name. Use a host like rr1---sn-xxxx.googlevideo.com, or letters, digits and hyphens."
+            : " "
+        }
+      />
+
+      {!input.trim() && (
+        <Typography color="text.secondary" sx={{ py: 4, textAlign: "center" }}>
+          Paste a host such as rr3---sn-4g5lznl6.googlevideo.com to see what each part means.
+        </Typography>
+      )}
+
+      {info && c && (
+        <Stack spacing={3} sx={{ mt: 1 }}>
+          <Box>
+            <Typography variant="caption" color="text.secondary">
+              Cluster
+            </Typography>
+            <Typography variant="h4" component="p" sx={{ ...mono, fontWeight: 600, overflowWrap: "anywhere" }}>
+              {info.name}
+            </Typography>
+            <Typography color="text.secondary">{summary(info)}</Typography>
+          </Box>
+
+          <Box sx={{ overflowX: "auto" }}>
+            <SegmentMap info={info} />
+          </Box>
+          {c.kind === "unknown" && (
+            <Alert severity="info">
+              Known formats are isp-airport# (an ISP-hosted cache, like vimpelcom-svo3),
+              airport##s## (a Google site, like fra24s25) and lc&lt;airport&gt;&lt;unit&gt;-&lt;suffix&gt;
+              (like lcarnb-ac). This name decodes but follows none of them.
+            </Alert>
+          )}
+
+          <Divider />
+
+          <Box>
+            <SectionTitle>Build a host</SectionTitle>
+            <TextField
+              label="Node"
+              size="small"
+              value={nodeValue}
+              onChange={(e) => setNode(e.target.value.toLowerCase().replace(/[^r0-9]/g, ""))}
+              helperText="r or rr plus a number, e.g. rr1"
+              sx={{ width: 200, mb: 1.5 }}
+            />
+            <CodeBox label="host" value={host} />
+          </Box>
+
+          <Box>
+            <SectionTitle>Firewall regex</SectionTitle>
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              color="primary"
+              value={effectiveScope}
+              onChange={(_, v: RegexScope | null) => v && setScope(v)}
+              aria-label="What the regex should match"
+              sx={{ mb: 1.5, flexWrap: "wrap" }}
+            >
+              <ToggleButton value="cluster" sx={{ textTransform: "none" }}>
+                This cluster
+              </ToggleButton>
+              {c.kind === "offnet" && (
+                <ToggleButton value="operator" sx={{ textTransform: "none" }}>
+                  All {c.isp}
+                </ToggleButton>
+              )}
+              {c.kind !== "unknown" && (
+                <ToggleButton value="location" sx={{ textTransform: "none" }}>
+                  {{ offnet: "All ISPs", onnet: "All Google sites", lc: "All lc clusters" }[c.kind]} at{" "}
+                  {c.iata.toUpperCase()}
+                </ToggleButton>
+              )}
+            </ToggleButtonGroup>
+            <CodeBox label="regex" value={buildRegex(info, effectiveScope)} />
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1, overflowWrap: "anywhere" }}>
+              {scopeHint(info, effectiveScope, host)}
+            </Typography>
+          </Box>
+        </Stack>
+      )}
+    </Paper>
+  );
+}
