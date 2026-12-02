@@ -41,19 +41,23 @@ const col = (n: string) => {
   if (i < 0) throw new Error(`airports.csv has no ${n} column`);
   return i;
 };
-const [TYPE, NAME, COUNTRY, CITY, IATA] = ["type", "name", "iso_country", "municipality", "iata_code"].map(col);
+const [TYPE, NAME, COUNTRY, CITY, IATA, KEYWORDS] = ["type", "name", "iso_country", "municipality", "iata_code", "keywords"].map(col);
 
 const best = new Map<string, { rank: number; place: [string, string] }>();
 for (const r of rows) {
-  const code = r[IATA]?.trim().toUpperCase();
-  const rank = RANK[r[TYPE]] ?? 0;
-  if (!code || !/^[A-Z]{3}$/.test(code) || r[TYPE] === "closed") continue;
-  if ((best.get(code)?.rank ?? -1) >= rank) continue;
-  best.set(code, { rank, place: [r[CITY] || r[NAME], r[COUNTRY]] });
+  // A closed airport loses its iata_code and keeps it only in keywords, but Google still names
+  // clusters after it (hem = Helsinki-Malmi, rtw = Saratov Central), so it fills gaps at the lowest rank.
+  const closed = r[TYPE] === "closed";
+  const codes = closed ? (r[KEYWORDS] ?? "").split(",").map((k) => k.trim()) : [r[IATA]?.trim().toUpperCase()];
+  const rank = closed ? -1 : (RANK[r[TYPE]] ?? 0);
+  for (const code of codes) {
+    if (!code || !/^[A-Z]{3}$/.test(code) || (best.get(code)?.rank ?? -2) >= rank) continue;
+    best.set(code, { rank, place: [r[CITY] || r[NAME], r[COUNTRY]] });
+  }
 }
-for (const [code, place] of Object.entries(METRO)) if (!best.has(code)) best.set(code, { rank: 0, place });
+for (const [code, place] of Object.entries(METRO)) if ((best.get(code)?.rank ?? -2) < 0) best.set(code, { rank: 0, place }); // beats closed airports
 const out = Object.fromEntries([...best].sort().map(([code, { place }]) => [code.toLowerCase(), place]));
 
-if (out.svo?.[0] !== "Moscow" || out.fra?.[1] !== "DE") throw new Error("unexpected data: " + JSON.stringify([out.svo, out.fra]));
+if (out.svo?.[0] !== "Moscow" || out.fra?.[1] !== "DE" || out.hem?.[0] !== "Helsinki") throw new Error("unexpected data: " + JSON.stringify([out.svo, out.fra, out.hem]));
 writeFileSync(new URL("../src/data/iata.json", import.meta.url), JSON.stringify(out));
 console.log(`${Object.keys(out).length} codes`);

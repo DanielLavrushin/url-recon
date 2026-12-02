@@ -92,6 +92,13 @@ export function GgcHistory({
     [entries, places]
   );
   const placeOf = new Map(rows.map((r) => [r.airport, r.place]));
+  // Filter order: country, then city, then code; codes with no known place go last.
+  const byPlace = (a: string, b: string) => {
+    const pa = placeOf.get(a);
+    const pb = placeOf.get(b);
+    if (!pa || !pb) return pa ? -1 : pb ? 1 : a.localeCompare(b);
+    return countryName(pa[1]).localeCompare(countryName(pb[1])) || pa[0].localeCompare(pb[0]) || a.localeCompare(b);
+  };
 
   const q = search.trim().toLowerCase();
   const filtered = rows.filter(
@@ -153,17 +160,26 @@ export function GgcHistory({
             </TextField>
             <TextField select size="small" SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }} label="Location" value={airport} onChange={(e) => setAirport(e.target.value)} sx={{ minWidth: 160 }}>
               <MenuItem value={ANY}>All locations</MenuItem>
-              {uniq(rows.map((r) => r.airport)).map((v) => (
-                <MenuItem key={v} value={v}>
-                  {v}
-                  {placeOf.get(v) && (
-                    <Box component="span" sx={{ ml: 1, color: "text.secondary" }}>
-                      <Flag cc={placeOf.get(v)![1]} />
-                      {placeOf.get(v)![0]}
-                    </Box>
-                  )}
-                </MenuItem>
-              ))}
+              {uniq(rows.map((r) => r.airport))
+                .sort(byPlace)
+                .map((v) => {
+                  const p = placeOf.get(v);
+                  return (
+                    <MenuItem key={v} value={v}>
+                      {p ? (
+                        <>
+                          <Flag cc={p[1]} />
+                          {p[0]}
+                          <Box component="span" sx={{ ml: 1, color: "text.secondary", fontFamily: "monospace" }}>
+                            {v}
+                          </Box>
+                        </>
+                      ) : (
+                        v
+                      )}
+                    </MenuItem>
+                  );
+                })}
             </TextField>
           </Stack>
 
