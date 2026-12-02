@@ -111,28 +111,32 @@ func main() {
 
 var trustProxy = os.Getenv("TRUST_PROXY") == "true"
 
+// getVisitorIP returns the client address. With TRUST_PROXY=true, proxy headers are used only
+// when the request comes from a loopback proxy (nginx on this host), so clients cannot fake them.
 func getVisitorIP(r *http.Request) string {
-	if trustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			parts := strings.Split(xff, ",")
-			ip := strings.TrimSpace(parts[0])
-			if parsedIP := net.ParseIP(ip); parsedIP != nil {
-				return ip
-			}
-		}
-
-		if xri := r.Header.Get("X-Real-IP"); xri != "" {
-			if parsedIP := net.ParseIP(xri); parsedIP != nil {
-				return xri
-			}
-		}
-	}
-
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	remote, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		remote = r.RemoteAddr
 	}
-	return host
+	if !trustProxy {
+		return remote
+	}
+	if ip := net.ParseIP(remote); ip == nil || !ip.IsLoopback() {
+		return remote
+	}
+
+	// nginx sets X-Real-IP from $remote_addr, overwriting anything the client sent.
+	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); net.ParseIP(xri) != nil {
+		return xri
+	}
+	// The left of X-Forwarded-For is client-controlled; the right-most entry was added by our proxy.
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		parts := strings.Split(xff, ",")
+		if ip := strings.TrimSpace(parts[len(parts)-1]); net.ParseIP(ip) != nil {
+			return ip
+		}
+	}
+	return remote
 }
 
 func securityHeaders(next http.Handler) http.Handler {
