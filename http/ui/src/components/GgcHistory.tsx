@@ -16,6 +16,8 @@ import {
   Typography,
 } from "@mui/material";
 import { buildHost, decodeCluster, classify, type ClusterKind } from "../utils/ggc";
+import { countryName, place, usePlaces } from "../utils/iata";
+import { Flag } from "./Flag";
 
 interface HistoryEntry {
   label: string;
@@ -30,6 +32,7 @@ interface Row extends HistoryEntry {
   cluster: ClusterKind;
   isp: string;
   airport: string;
+  place: [string, string] | null; // [city, ISO country] of the airport
 }
 
 const KIND_LABEL: Record<ClusterKind["kind"], string> = {
@@ -54,6 +57,7 @@ export function GgcHistory({
   const [kind, setKind] = useState(ANY);
   const [isp, setIsp] = useState(ANY);
   const [airport, setAirport] = useState(ANY);
+  const places = usePlaces();
 
   useEffect(() => {
     let cancelled = false;
@@ -82,10 +86,12 @@ export function GgcHistory({
           cluster,
           isp: cluster.kind === "offnet" ? cluster.isp : "",
           airport: cluster.kind === "unknown" ? "" : cluster.iata.toUpperCase(),
+          place: cluster.kind === "unknown" ? null : place(places, cluster.iata),
         };
       }),
-    [entries]
+    [entries, places]
   );
+  const placeOf = new Map(rows.map((r) => [r.airport, r.place]));
 
   const q = search.trim().toLowerCase();
   const filtered = rows.filter(
@@ -93,7 +99,7 @@ export function GgcHistory({
       (kind === ANY || r.cluster.kind === kind) &&
       (isp === ANY || r.isp === isp) &&
       (airport === ANY || r.airport === airport) &&
-      (!q || r.name.includes(q) || r.label.includes(q))
+      (!q || r.name.includes(q) || r.label.includes(q) || (!!r.place && `${r.place[0]} ${countryName(r.place[1])}`.toLowerCase().includes(q)))
   );
 
   return (
@@ -124,7 +130,7 @@ export function GgcHistory({
             <TextField
               size="small"
               label="Search"
-              placeholder="vimpelcom, fra24, 8ph2…"
+              placeholder="vimpelcom, fra24, Moscow…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               sx={{ flex: 1 }}
@@ -145,11 +151,17 @@ export function GgcHistory({
                 </MenuItem>
               ))}
             </TextField>
-            <TextField select size="small" SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }} label="Airport" value={airport} onChange={(e) => setAirport(e.target.value)} sx={{ minWidth: 140 }}>
-              <MenuItem value={ANY}>All airports</MenuItem>
+            <TextField select size="small" SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }} label="Location" value={airport} onChange={(e) => setAirport(e.target.value)} sx={{ minWidth: 160 }}>
+              <MenuItem value={ANY}>All locations</MenuItem>
               {uniq(rows.map((r) => r.airport)).map((v) => (
                 <MenuItem key={v} value={v}>
                   {v}
+                  {placeOf.get(v) && (
+                    <Box component="span" sx={{ ml: 1, color: "text.secondary" }}>
+                      <Flag cc={placeOf.get(v)![1]} />
+                      {placeOf.get(v)![0]}
+                    </Box>
+                  )}
                 </MenuItem>
               ))}
             </TextField>
@@ -165,7 +177,7 @@ export function GgcHistory({
                   <TableCell>Cluster</TableCell>
                   <TableCell>Type</TableCell>
                   <TableCell>ISP</TableCell>
-                  <TableCell>Airport</TableCell>
+                  <TableCell>Location</TableCell>
                   <TableCell>Nodes seen</TableCell>
                   <TableCell align="right">Lookups</TableCell>
                   <TableCell>Last seen</TableCell>
@@ -188,7 +200,21 @@ export function GgcHistory({
                     </TableCell>
                     <TableCell>{KIND_LABEL[r.cluster.kind]}</TableCell>
                     <TableCell>{r.isp || "–"}</TableCell>
-                    <TableCell>{r.airport || "–"}</TableCell>
+                    <TableCell>
+                      {r.place ? (
+                        <>
+                          <Flag cc={r.place[1]} />
+                          {r.place[0]}
+                        </>
+                      ) : (
+                        r.airport || "–"
+                      )}
+                      {r.place && (
+                        <Typography variant="caption" color="text.secondary" component="div" sx={{ fontFamily: "monospace" }}>
+                          {r.airport}
+                        </Typography>
+                      )}
+                    </TableCell>
                     <TableCell sx={{ fontFamily: "monospace" }}>{r.nodes.join(", ")}</TableCell>
                     <TableCell align="right">{r.count}</TableCell>
                     <TableCell sx={{ whiteSpace: "nowrap" }}>{new Date(r.last_seen).toLocaleString()}</TableCell>

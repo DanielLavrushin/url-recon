@@ -1,5 +1,7 @@
 // Run: node --experimental-strip-types scripts/ggc.check.ts
 import { parseGgc, buildHost, buildRegex, decodeCluster, encodeCluster, segments } from "../src/utils/ggc.ts";
+import { countryName, place, type Places } from "../src/utils/iata.ts";
+import iata from "../src/data/iata.json" with { type: "json" };
 
 const eq = (a: unknown, b: unknown) => {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} !== ${JSON.stringify(b)}`);
@@ -34,4 +36,10 @@ eq(parseGgc("lcfraa-ap")!.cluster.kind, "lc");
 eq(parseGgc("vimpelcom-svo3")!.cluster.kind, "offnet");
 eq(re("lcarnb-ac", "location").test(buildHost("lcarnc-xy", "rr9")), true);
 eq(re("lcarnb-ac", "location").test(buildHost("lcfraa-ap")), false);
+const places = iata as unknown as Places;
+eq(place(places, "SVO"), ["Moscow", "RU"]);
+eq(place(places, "par"), ["Paris", "FR"]); // metro code, not an airport
+eq(place(places, "zzz"), null);
+eq(place(null, "svo"), null);
+eq(countryName("DE"), "Germany");
 console.log("ggc ok");

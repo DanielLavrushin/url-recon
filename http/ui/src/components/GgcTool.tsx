@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Alert,
   Box,
@@ -24,6 +24,8 @@ import {
   type RegexScope,
 } from "../utils/ggc";
 import { GgcHistory } from "./GgcHistory";
+import { place, usePlaces } from "../utils/iata";
+import { Flag } from "./Flag";
 
 export const GGC_PATH = "/ggc-decoder";
 const EXAMPLE_HOST = "rr6---sn-8ph2xajvh-n8vs.googlevideo.com";
@@ -117,23 +119,24 @@ function SegmentMap({ info }: Readonly<{ info: GgcInfo }>) {
   );
 }
 
-function summary(info: GgcInfo): string {
+// where: the airport code plus its flag and city when known, e.g. "SVO ([flag] Moscow)".
+function summary(info: GgcInfo, where: ReactNode): ReactNode {
   const c = info.cluster;
-  if (c.kind === "offnet") return `Cache hosted inside ISP ${c.isp} (off-net), airport ${c.iata.toUpperCase()}, site ${c.index}`;
-  if (c.kind === "onnet") return `Google's own network (on-net), airport ${c.iata.toUpperCase()}, metro ${c.metro}, site ${c.site}`;
-  if (c.kind === "lc") return `lc-type cluster at airport ${c.iata.toUpperCase()}; what the other parts mean is not documented`;
+  if (c.kind === "offnet") return <>Cache hosted inside ISP {c.isp} (off-net), airport {where}, site {c.index}</>;
+  if (c.kind === "onnet") return <>Google's own network (on-net), airport {where}, metro {c.metro}, site {c.site}</>;
+  if (c.kind === "lc") return <>lc-type cluster at airport {where}; what the other parts mean is not documented</>;
   return "Format not recognised, so the name is not broken into parts";
 }
 
-function scopeHint(info: GgcInfo, scope: RegexScope, host: string): string {
+function scopeHint(info: GgcInfo, scope: RegexScope, host: string, where: ReactNode): ReactNode {
   const c = info.cluster;
   if (scope === "operator" && c.kind === "offnet") return `Matches every ${c.isp}-* cluster, on any node.`;
   if (scope === "location" && c.kind === "offnet")
-    return `Matches every ISP cluster at ${c.iata.toUpperCase()} (*-${c.iata}*), on any node.`;
+    return <>Matches every ISP cluster at {where} (*-{c.iata}*), on any node.</>;
   if (scope === "location" && c.kind === "lc")
-    return `Matches every lc cluster at ${c.iata.toUpperCase()} (lc${c.iata}*-*), on any node.`;
+    return <>Matches every lc cluster at {where} (lc{c.iata}*-*), on any node.</>;
   if (scope === "location" && c.kind === "onnet")
-    return `Matches every Google cluster at ${c.iata.toUpperCase()} (${c.iata}*), on any node.`;
+    return <>Matches every Google cluster at {where} ({c.iata}*), on any node.</>;
   const dotted = host.replace(/^(r+\d+)---/, "$1.");
   return `Matches ${host}, ${dotted} and the same cluster on any other node.`;
 }
@@ -163,6 +166,20 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
 
   const info = input.trim() ? parseGgc(input) : null;
   const c = info?.cluster;
+  const places = usePlaces();
+  const p = c && c.kind !== "unknown" ? place(places, c.iata) : null;
+  const where = c && c.kind !== "unknown" && (
+    <>
+      {c.iata.toUpperCase()}
+      {p && (
+        <>
+          {" ("}
+          <Flag cc={p[1]} />
+          {p[0]})
+        </>
+      )}
+    </>
+  );
   const scopeValid =
     scope === "cluster" ||
     (scope === "location" && c?.kind !== "unknown") ||
@@ -239,7 +256,7 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
             <Typography variant="h4" component="p" sx={{ ...mono, fontWeight: 600, overflowWrap: "anywhere" }}>
               {info.name}
             </Typography>
-            <Typography color="text.secondary">{summary(info)}</Typography>
+            <Typography color="text.secondary">{summary(info, where)}</Typography>
           </Box>
 
           <Box sx={{ overflowX: "auto" }}>
@@ -296,7 +313,7 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
             </ToggleButtonGroup>
             <CodeBox label="regex" value={buildRegex(info, effectiveScope)} />
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1, overflowWrap: "anywhere" }}>
-              {scopeHint(info, effectiveScope, host)}
+              {scopeHint(info, effectiveScope, host, where)}
             </Typography>
           </Box>
         </Stack>
