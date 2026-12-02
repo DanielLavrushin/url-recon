@@ -22,8 +22,11 @@ import {
   type GgcInfo,
   type RegexScope,
 } from "../utils/ggc";
+import { GgcHistory } from "./GgcHistory";
 
 export const GGC_PATH = "/ggc-decoder";
+
+const recorded = new Set<string>(); // hosts already sent to the history this page visit
 
 const mono = { fontFamily: "monospace" };
 
@@ -149,6 +152,7 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
   );
   const [node, setNode] = useState("");
   const [scope, setScope] = useState<RegexScope>("cluster");
+  const [historyKey, setHistoryKey] = useState(0);
 
   // Keep the address shareable: /ggc-decoder?host=<input> while this tab is shown.
   useEffect(() => {
@@ -164,6 +168,23 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
     (scope === "location" && c?.kind !== "unknown") ||
     (scope === "operator" && c?.kind === "offnet");
   const effectiveScope: RegexScope = scopeValid ? scope : "cluster";
+  // Only pasted hosts are saved: typed or edited text, shared links and history picks are not.
+  // The pasted text is checked on its own, so pasting part of a host into the box saves nothing.
+  const recordPaste = (text: string) => {
+    const p = parseGgc(text);
+    if (!p?.node || p.cluster.kind === "unknown") return;
+    const host = buildHost(p.name, p.node);
+    if (recorded.has(host)) return;
+    recorded.add(host);
+    fetch("/api/ggc", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ host }),
+    })
+      .then((r) => r.ok && setHistoryKey((k) => k + 1))
+      .catch(() => recorded.delete(host)); // history is best-effort; a later paste can retry
+  };
+
   const nodeValue = node || info?.node || "rr1";
   const host = info ? buildHost(info.name, nodeValue) : "";
 
@@ -182,6 +203,7 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
         label="Host, URL or cluster name"
         placeholder="rr6---sn-8ph2xajvh-n8vs.googlevideo.com"
         value={input}
+        onPaste={(e) => recordPaste(e.clipboardData.getData("text"))}
         onChange={(e) => {
           setInput(e.target.value);
           setNode("");
@@ -271,6 +293,16 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
           </Box>
         </Stack>
       )}
+
+      <Divider sx={{ my: 3 }} />
+      <GgcHistory
+        refreshKey={historyKey}
+        onPick={(h) => {
+          setInput(h);
+          setNode("");
+          globalThis.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+      />
     </Paper>
   );
 }

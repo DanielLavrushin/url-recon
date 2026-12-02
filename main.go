@@ -12,10 +12,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/DanielLavrushin/url-recon/ggc"
 	"github.com/DanielLavrushin/url-recon/jobs"
 	"github.com/DanielLavrushin/url-recon/scanner"
 )
@@ -28,6 +30,11 @@ const (
 var uiFS embed.FS
 
 var jobManager *jobs.Manager
+
+var ggcHistory *ggc.History
+
+// Each page visit sends a host at most once, so 20 a minute is far above normal use.
+var ggcLimiter = ggc.NewLimiter(20, time.Minute)
 
 var port int
 
@@ -46,6 +53,14 @@ func main() {
 	http.HandleFunc("/api/jobs", csrfProtection(handleJobs))
 	http.HandleFunc("/api/jobs/", handleJobByID)
 	http.HandleFunc("/api/queue/stats", handleQueueStats)
+
+	// Stored next to the executable, like the scan cache.
+	exe, err := os.Executable()
+	if err != nil {
+		log.Fatal(err)
+	}
+	ggcHistory = ggc.Open(filepath.Join(filepath.Dir(exe), "ggc_history.json"))
+	http.HandleFunc("/api/ggc", csrfProtection(handleGGC))
 
 	distFS, err := fs.Sub(uiFS, "http/ui/dist")
 	if err != nil {
@@ -222,6 +237,46 @@ func handleJobs(w http.ResponseWriter, r *http.Request) {
 		QueuePosition: job.QueuePosition,
 		Message:       message,
 	})
+}
+
+func handleGGC(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, ggcHistory.List())
+	case http.MethodPost:
+		if !ggcLimiter.Allow(getVisitorIP(r)) {
+			w.Header().Set("Retry-After", "60")
+			writeJSON(w, http.StatusTooManyRequests, jobs.ErrorResponse{Error: "Too many lookups. Try again in a minute.", Code: "RATE_LIMITED"})
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, MaxRequestBodySize)
+		var req struct {
+			Host string `json:"host"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, jobs.ErrorResponse{Error: "Invalid request body"})
+			return
+		}
+		host, err := ggc.Normalize(req.Host)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, jobs.ErrorResponse{Error: err.Error(), Code: "INVALID_HOST"})
+			return
+		}
+		// Made-up labels and node numbers do not resolve, so only real cache hosts get saved.
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		if _, err := net.DefaultResolver.LookupHost(ctx, host); err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, jobs.ErrorResponse{Error: "Host does not resolve, so it was not saved", Code: "HOST_NOT_FOUND"})
+			return
+		}
+		if err := ggcHistory.Record(host); err != nil {
+			writeJSON(w, http.StatusBadRequest, jobs.ErrorResponse{Error: err.Error(), Code: "INVALID_HOST"})
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	}
 }
 
 func handleQueueStats(w http.ResponseWriter, r *http.Request) {
