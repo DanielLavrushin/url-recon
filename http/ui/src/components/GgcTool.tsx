@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Alert,
   Box,
+  Button,
   Divider,
   IconButton,
   Paper,
@@ -25,6 +26,7 @@ import {
 import { GgcHistory } from "./GgcHistory";
 
 export const GGC_PATH = "/ggc-decoder";
+const EXAMPLE_HOST = "rr6---sn-8ph2xajvh-n8vs.googlevideo.com";
 
 const recorded = new Set<string>(); // hosts already sent to the history this page visit
 
@@ -146,9 +148,7 @@ function SectionTitle({ children }: Readonly<{ children: string }>) {
 
 export function GgcTool({ active }: Readonly<{ active: boolean }>) {
   const [input, setInput] = useState(
-    () =>
-      new URLSearchParams(globalThis.location.search).get("host") ??
-      "rr6---sn-8ph2xajvh-n8vs.googlevideo.com"
+    () => new URLSearchParams(globalThis.location.search).get("host") ?? ""
   );
   const [node, setNode] = useState("");
   const [scope, setScope] = useState<RegexScope>("cluster");
@@ -201,7 +201,7 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
       <TextField
         fullWidth
         label="Host, URL or cluster name"
-        placeholder="rr6---sn-8ph2xajvh-n8vs.googlevideo.com"
+        placeholder={EXAMPLE_HOST}
         value={input}
         onPaste={(e) => recordPaste(e.clipboardData.getData("text"))}
         onChange={(e) => {
@@ -217,9 +217,17 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
       />
 
       {!input.trim() && (
-        <Typography color="text.secondary" sx={{ py: 4, textAlign: "center" }}>
-          Paste a host such as rr3---sn-4g5lznl6.googlevideo.com to see what each part means.
-        </Typography>
+        <Box sx={{ py: 4, textAlign: "center" }}>
+          <Typography color="text.secondary">
+            Paste a googlevideo host to see what each part means.
+          </Typography>
+          <Button
+            onClick={() => setInput(EXAMPLE_HOST)}
+            sx={{ mt: 1, textTransform: "none", fontFamily: "monospace" }}
+          >
+            Try {EXAMPLE_HOST}
+          </Button>
+        </Box>
       )}
 
       {info && c && (
