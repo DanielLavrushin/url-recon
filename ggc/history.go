@@ -19,7 +19,7 @@ const (
 	maxNodes   = 64
 )
 
-var hostRE = regexp.MustCompile(`^(r{1,2}\d{1,3})(?:---|\.)sn-([a-z0-9]+(?:-[a-z0-9]+)*)\.googlevideo\.com$`)
+var hostRE = regexp.MustCompile(`^(r{1,2}\d{1,3})(?:---|\.)sn-([a-z0-9]+(?:-[a-z0-9]+)*)\.(?:googlevideo\.com|c\.youtube\.com)$`)
 
 var ErrInvalidHost = errors.New("not a googlevideo cache host")
 
@@ -55,7 +55,8 @@ func Open(path string) *History {
 	return h
 }
 
-// Normalize validates host and returns it in the canonical rrN---sn-label.googlevideo.com form.
+// Normalize validates host (googlevideo.com or c.youtube.com) and returns it in the
+// canonical rrN---sn-label.googlevideo.com form.
 func Normalize(host string) (string, error) {
 	node, label, err := split(host)
 	if err != nil {

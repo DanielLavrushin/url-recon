@@ -9,12 +9,12 @@ func TestRecord(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "h.json")
 	h := Open(path)
 
-	for _, bad := range []string{"", "example.com", "rr1---sn-x.example.com", "rr1---sn-ab_c.googlevideo.com", "rr1---sn--a.googlevideo.com"} {
+	for _, bad := range []string{"", "example.com", "rr1---sn-x.example.com", "rr1---sn-ab_c.googlevideo.com", "rr1---sn--a.googlevideo.com", "rr1---sn-x.youtube.com"} {
 		if err := h.Record(bad); err != ErrInvalidHost {
 			t.Errorf("Record(%q) = %v, want ErrInvalidHost", bad, err)
 		}
 	}
-	for _, ok := range []string{"rr6---sn-8ph2xajvh-n8vs.googlevideo.com", "R3.sn-8ph2xajvh-n8vs.googlevideo.com.", "rr6---sn-8ph2xajvh-n8vs.googlevideo.com"} {
+	for _, ok := range []string{"rr6---sn-8ph2xajvh-n8vs.googlevideo.com", "R3.sn-8ph2xajvh-n8vs.googlevideo.com.", "rr6---sn-8ph2xajvh-n8vs.c.youtube.com"} {
 		if err := h.Record(ok); err != nil {
 			t.Fatalf("Record(%q) = %v", ok, err)
 		}

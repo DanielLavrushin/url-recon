@@ -1,5 +1,5 @@
 // Run: node --experimental-strip-types scripts/ggc.check.ts
-import { parseGgc, buildHost, buildRegex, decodeCluster, encodeCluster, segments } from "../src/utils/ggc.ts";
+import { parseGgc, buildHost, buildRegex, buildAirportRegex, isAirportCode, decodeCluster, encodeCluster, segments } from "../src/utils/ggc.ts";
 import { countryName, place, type Places } from "../src/utils/iata.ts";
 import iata from "../src/data/iata.json" with { type: "json" };
 
@@ -20,7 +20,12 @@ eq(parseGgc("not a host"), null);
 eq(buildHost("vimpelcom-svo3", "rr6"), "rr6---sn-8ph2xajvh-n8vs.googlevideo.com");
 
 const re = (s: string, scope: "cluster" | "operator" | "location") => new RegExp(buildRegex(parseGgc(s)!, scope));
-eq(buildRegex(v, "cluster"), "^r+[0-9]+(---|\\.)sn-8ph2xajvh-n8vs\\.googlevideo\\.com$");
+eq(buildRegex(v, "cluster"), "^r+[0-9]+(---|\\.)sn-8ph2xajvh-n8vs\\.(googlevideo\\.com|c\\.youtube\\.com)$");
+const yt = parseGgc("RR1---SN-AJ5GO5-5P.C.YOUTUBE.COM")!;
+eq([yt.node, yt.domain, yt.name, yt.cluster.kind], ["rr1", "c.youtube.com", "lcarna-ai", "lc"]);
+eq(re("vimpelcom-svo3", "cluster").test("rr6---sn-8ph2xajvh-n8vs.c.youtube.com"), true);
+eq(re("vimpelcom-svo3", "cluster").test("rr6---sn-8ph2xajvh-n8vs.youtube.com"), false);
+eq(parseGgc("rr1---sn-aj5go5-5p.youtube.com"), null);
 eq(re("vimpelcom-svo3", "operator").test(buildHost("vimpelcom-led1", "rr12")), true);
 eq(re("vimpelcom-svo3", "operator").test(buildHost("mts-svo1")), false);
 eq(re("vimpelcom-svo3", "location").test(buildHost("mts-svo1")), true);
@@ -36,6 +41,11 @@ eq(parseGgc("lcfraa-ap")!.cluster.kind, "lc");
 eq(parseGgc("vimpelcom-svo3")!.cluster.kind, "offnet");
 eq(re("lcarnb-ac", "location").test(buildHost("lcarnc-xy", "rr9")), true);
 eq(re("lcarnb-ac", "location").test(buildHost("lcfraa-ap")), false);
+const svo = new RegExp(buildAirportRegex("SVO"));
+for (const n of ["vimpelcom-svo3", "mts-svo12", "svo05s12", "lcsvoa-ap"]) eq([n, svo.test(buildHost(n, "rr4"))], [n, true]);
+eq(svo.test("r2.sn-" + encodeCluster("svo05s12") + ".c.youtube.com"), true);
+for (const n of ["vimpelcom-led1", "dme01s02", "lcarnb-ac", "svoboda-led1"]) eq([n, svo.test(buildHost(n))], [n, false]);
+eq([isAirportCode(" Svo "), isAirportCode("svo1"), isAirportCode("sv")], [true, false, false]);
 const places = iata as unknown as Places;
 eq(place(places, "SVO"), ["Moscow", "RU"]);
 eq(place(places, "par"), ["Paris", "FR"]); // metro code, not an airport

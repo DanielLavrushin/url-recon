@@ -10,7 +10,8 @@ export const decodeCluster = (enc: string) => map(enc, CIPHER, PLAIN);
 export const encodeCluster = (name: string) => map(name, PLAIN, CIPHER);
 
 const NAME_RE = /^[a-z0-9-]+$/;
-const HOST_RE = /^(r+)(\d+)(?:---|\.)sn-([a-z0-9-]+)\.googlevideo\.com$/;
+// Video hosts live under googlevideo.com and the older c.youtube.com; the sn- label is the same.
+const HOST_RE = /^(r+)(\d+)(?:---|\.)sn-([a-z0-9-]+)\.(googlevideo\.com|c\.youtube\.com)$/;
 
 export type ClusterKind =
   | { kind: "offnet"; isp: string; iata: string; index: string }
@@ -21,6 +22,7 @@ export type ClusterKind =
 
 export interface GgcInfo {
   node: string | null; // e.g. "rr6", null when the input was a bare name
+  domain: string | null; // "googlevideo.com" or "c.youtube.com" when the input was a host
   encoded: string;
   name: string;
   cluster: ClusterKind;
@@ -69,15 +71,15 @@ export function parseGgc(input: string): GgcInfo | null {
   const host = HOST_RE.exec(s);
   if (host) {
     const name = decodeCluster(host[3]);
-    return { node: host[1] + host[2], encoded: host[3], name, cluster: classify(name) };
+    return { node: host[1] + host[2], domain: host[4], encoded: host[3], name, cluster: classify(name) };
   }
   const bare = /^sn-([a-z0-9-]+)$/.exec(s);
   if (bare) {
     const name = decodeCluster(bare[1]);
-    return { node: null, encoded: bare[1], name, cluster: classify(name) };
+    return { node: null, domain: null, encoded: bare[1], name, cluster: classify(name) };
   }
   if (!NAME_RE.test(s) || s.startsWith("-") || s.endsWith("-")) return null;
-  return { node: null, encoded: encodeCluster(s), name: s, cluster: classify(s) };
+  return { node: null, domain: null, encoded: encodeCluster(s), name: s, cluster: classify(s) };
 }
 
 export const buildHost = (name: string, node = "rr1") =>
@@ -85,18 +87,25 @@ export const buildHost = (name: string, node = "rr1") =>
 
 export type RegexScope = "cluster" | "operator" | "location";
 
-// Encoded chars are [a-z0-9-] only, so they need no regex escaping.
+// Label pattern for every cluster of each kind at an airport. Encoded chars are [a-z0-9-] only,
+// so they need no regex escaping.
+const atAirport = (iata: string) => ({
+  offnet: `[a-z0-9]+-${encodeCluster(iata)}[a-z0-9]+`,
+  onnet: `${encodeCluster(iata)}[a-z0-9]+`,
+  lc: `${encodeCluster("lc" + iata)}[a-z0-9]-[a-z0-9]+`,
+});
+
+const hostRegex = (sn: string) => `^r+[0-9]+(---|\\.)sn-${sn}\\.(googlevideo\\.com|c\\.youtube\\.com)$`;
+
 export function buildRegex(info: GgcInfo, scope: RegexScope): string {
   const c = info.cluster;
-  let sn = info.encoded;
-  if (scope === "operator" && c.kind === "offnet") {
-    sn = `${encodeCluster(c.isp + "-")}[a-z0-9]+`;
-  } else if (scope === "location" && c.kind === "offnet") {
-    sn = `[a-z0-9]+-${encodeCluster(c.iata)}[a-z0-9]+`;
-  } else if (scope === "location" && c.kind === "lc") {
-    sn = `${encodeCluster("lc" + c.iata)}[a-z0-9]-[a-z0-9]+`;
-  } else if (scope === "location" && c.kind === "onnet") {
-    sn = `${encodeCluster(c.iata)}[a-z0-9]+`;
-  }
-  return `^r+[0-9]+(---|\\.)sn-${sn}\\.googlevideo\\.com$`;
+  if (scope === "operator" && c.kind === "offnet") return hostRegex(`${encodeCluster(c.isp + "-")}[a-z0-9]+`);
+  if (scope === "location" && c.kind !== "unknown") return hostRegex(atAirport(c.iata)[c.kind]);
+  return hostRegex(info.encoded);
 }
+
+// Every ISP, Google and lc cluster at one airport code, e.g. "svo".
+export const buildAirportRegex = (iata: string) =>
+  hostRegex(`(${Object.values(atAirport(iata.toLowerCase())).join("|")})`);
+
+export const isAirportCode = (s: string) => /^[a-z]{3}$/i.test(s.trim());

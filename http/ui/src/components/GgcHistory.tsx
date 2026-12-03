@@ -49,8 +49,9 @@ const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort();
 
 export function GgcHistory({
   refreshKey,
+  airport: airportFilter,
   onPick,
-}: Readonly<{ refreshKey: number; onPick: (host: string) => void }>) {
+}: Readonly<{ refreshKey: number; airport?: string; onPick: (host: string) => void }>) {
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -58,6 +59,8 @@ export function GgcHistory({
   const [isp, setIsp] = useState(ANY);
   const [airport, setAirport] = useState(ANY);
   const places = usePlaces();
+  // Follow the airport typed in the decoder; leaving airport mode clears the filter again.
+  useEffect(() => setAirport(airportFilter ?? ANY), [airportFilter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -160,7 +163,7 @@ export function GgcHistory({
             </TextField>
             <TextField select size="small" SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }} label="Location" value={airport} onChange={(e) => setAirport(e.target.value)} sx={{ minWidth: 160 }}>
               <MenuItem value={ANY}>All locations</MenuItem>
-              {uniq(rows.map((r) => r.airport))
+              {uniq([...rows.map((r) => r.airport), airport]) /* keep a typed code with no rows selectable */
                 .sort(byPlace)
                 .map((v) => {
                   const p = placeOf.get(v);

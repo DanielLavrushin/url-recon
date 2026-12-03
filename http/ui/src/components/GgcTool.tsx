@@ -16,8 +16,11 @@ import {
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import CheckIcon from "@mui/icons-material/Check";
 import {
+  buildAirportRegex,
   buildHost,
   buildRegex,
+  encodeCluster,
+  isAirportCode,
   parseGgc,
   segments,
   type GgcInfo,
@@ -114,7 +117,7 @@ function SegmentMap({ info }: Readonly<{ info: GgcInfo }>) {
       {segments(info.name, info.cluster).map((s, i) => (
         <Column key={i} enc={s.enc} plain={s.plain} label={s.label} muted={!s.label && s.plain === "-"} />
       ))}
-      {info.node && <Column enc=".googlevideo.com" muted />}
+      {info.domain && <Column enc={"." + info.domain} muted />}
     </Box>
   );
 }
@@ -138,7 +141,7 @@ function scopeHint(info: GgcInfo, scope: RegexScope, host: string, where: ReactN
   if (scope === "location" && c.kind === "onnet")
     return <>Matches every Google cluster at {where} ({c.iata}*), on any node.</>;
   const dotted = host.replace(/^(r+\d+)---/, "$1.");
-  return `Matches ${host}, ${dotted} and the same cluster on any other node.`;
+  return `Matches ${host}, ${dotted}, their c.youtube.com forms and the same cluster on any other node.`;
 }
 
 function SectionTitle({ children }: Readonly<{ children: string }>) {
@@ -164,13 +167,16 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
     globalThis.history.replaceState({}, "", GGC_PATH + q);
   }, [active, input]);
 
-  const info = input.trim() ? parseGgc(input) : null;
+  // A bare 3-letter code is an airport, not a cluster: no host can be built from it, only a regex.
+  const airport = isAirportCode(input) ? input.trim().toLowerCase() : null;
+  const info = input.trim() && !airport ? parseGgc(input) : null;
   const c = info?.cluster;
   const places = usePlaces();
-  const p = c && c.kind !== "unknown" ? place(places, c.iata) : null;
-  const where = c && c.kind !== "unknown" && (
+  const code = airport ?? (c && c.kind !== "unknown" ? c.iata : null);
+  const p = code ? place(places, code) : null;
+  const where = code && (
     <>
-      {c.iata.toUpperCase()}
+      {code.toUpperCase()}
       {p && (
         <>
           {" ("}
@@ -211,8 +217,9 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
         Google cache (GGC) host decoder
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Paste a googlevideo.com host or URL to decode it, or type a cluster name
-        such as vimpelcom-svo3 to build its host.
+        Paste a googlevideo.com or c.youtube.com host or URL to decode it, or type a cluster name
+        such as vimpelcom-svo3 to build its host, or an airport code such as svo
+        for a regex that matches every cluster there.
       </Typography>
 
       <TextField
@@ -225,10 +232,10 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
           setInput(e.target.value);
           setNode("");
         }}
-        error={!!input.trim() && !info}
+        error={!!input.trim() && !info && !airport}
         helperText={
-          input.trim() && !info
-            ? "Not a googlevideo host or cluster name. Use a host like rr1---sn-xxxx.googlevideo.com, or letters, digits and hyphens."
+          input.trim() && !info && !airport
+            ? "Not a googlevideo/c.youtube.com host or cluster name. Use a host like rr1---sn-xxxx.googlevideo.com, or letters, digits and hyphens."
             : " "
         }
       />
@@ -245,6 +252,33 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
             Try {EXAMPLE_HOST}
           </Button>
         </Box>
+      )}
+
+      {airport && (
+        <Stack spacing={3} sx={{ mt: 1 }}>
+          <Box>
+            <Typography variant="caption" color="text.secondary">
+              Airport
+            </Typography>
+            <Typography variant="h4" component="p" sx={{ ...mono, fontWeight: 600 }}>
+              {where}
+            </Typography>
+            <Typography color="text.secondary">
+              {p
+                ? <>Encoded as <Box component="code" sx={mono}>{encodeCluster(airport)}</Box> in ISP and Google cluster names and <Box component="code" sx={mono}>{encodeCluster("lc" + airport)}</Box> in lc ones.</>
+                : "Not in the airport list. Google also uses its own metro codes, so the regex may still match."}{" "}
+              A host needs the full cluster name, such as isp-{airport}1 or {airport}05s12.
+            </Typography>
+          </Box>
+          <Box>
+            <SectionTitle>Firewall regex</SectionTitle>
+            <CodeBox label="regex" value={buildAirportRegex(airport)} />
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              Matches every ISP, Google and lc cluster at {where}, on any node. Clusters seen there are
+              listed in the history below.
+            </Typography>
+          </Box>
+        </Stack>
       )}
 
       {info && c && (
@@ -322,6 +356,7 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
       <Divider sx={{ my: 3 }} />
       <GgcHistory
         refreshKey={historyKey}
+        airport={airport?.toUpperCase()}
         onPick={(h) => {
           setInput(h);
           setNode("");
