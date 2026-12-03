@@ -5,6 +5,7 @@ import {
   Button,
   Divider,
   IconButton,
+  Link,
   Paper,
   Stack,
   TextField,
@@ -21,6 +22,8 @@ import {
   buildRegex,
   encodeCluster,
   isAirportCode,
+  mappedCluster,
+  MAPPING_URL,
   parseGgc,
   segments,
   type GgcInfo,
@@ -227,7 +230,18 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
         label="Host, URL or cluster name"
         placeholder={EXAMPLE_HOST}
         value={input}
-        onPaste={(e) => recordPaste(e.clipboardData.getData("text"))}
+        onPaste={(e) => {
+          const text = e.clipboardData.getData("text");
+          // A mapping line starts with the visitor's IP: keep only the cluster name, so the IP
+          // never reaches the box, the shareable address or the server.
+          const mapped = mappedCluster(text);
+          if (mapped) {
+            e.preventDefault();
+            setInput(mapped);
+            setNode("");
+          }
+          recordPaste(mapped ? buildHost(mapped) : text); // every live cluster has rr1
+        }}
         onChange={(e) => {
           setInput(e.target.value);
           setNode("");
@@ -251,6 +265,13 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
           >
             Try {EXAMPLE_HOST}
           </Button>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+            Not sure which cache YouTube gives you? Open{" "}
+            <Link href={MAPPING_URL} target="_blank" rel="noopener noreferrer">
+              YouTube's mapping page
+            </Link>
+            , copy the line it shows and paste it here.
+          </Typography>
         </Box>
       )}
 

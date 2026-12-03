@@ -1,5 +1,5 @@
 // Run: node --experimental-strip-types scripts/ggc.check.ts
-import { parseGgc, buildHost, buildRegex, buildAirportRegex, buildLabelsRegex, isAirportCode, decodeCluster, encodeCluster, segments } from "../src/utils/ggc.ts";
+import { parseGgc, buildHost, buildRegex, buildAirportRegex, buildLabelsRegex, mappedCluster, isAirportCode, decodeCluster, encodeCluster, segments } from "../src/utils/ggc.ts";
 import { countryName, place, type Places } from "../src/utils/iata.ts";
 import iata from "../src/data/iata.json" with { type: "json" };
 
@@ -47,6 +47,9 @@ eq(svo.test("r2.sn-" + encodeCluster("svo05s12") + ".c.youtube.com"), true);
 for (const n of ["vimpelcom-led1", "dme01s02", "lcarnb-ac", "svoboda-led1"]) eq([n, svo.test(buildHost(n))], [n, false]);
 const two = new RegExp(buildLabelsRegex([encodeCluster("vimpelcom-svo3"), encodeCluster("mts-svo1")]));
 for (const [n, want] of [["vimpelcom-svo3", true], ["mts-svo1", true], ["mts-svo12", false]] as const) eq([n, two.test(buildHost(n, "rr7"))], [n, want]);
+eq(mappedCluster("94.189.12.34 => tdc-cph5 (94.189.0.0/17)"), "tdc-cph5");
+eq(mappedCluster("2a00:1450::1 => FRA16S25 (2a00:1450::/32)\n"), "fra16s25");
+eq(mappedCluster("rr1---sn-8ph2xajvh-n8vs.googlevideo.com"), null);
 eq([isAirportCode(" Svo "), isAirportCode("svo1"), isAirportCode("sv")], [true, false, false]);
 const places = iata as unknown as Places;
 eq(place(places, "SVO"), ["Moscow", "RU"]);

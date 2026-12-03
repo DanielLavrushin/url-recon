@@ -108,6 +108,12 @@ export function buildRegex(info: GgcInfo, scope: RegexScope): string {
 export const buildAirportRegex = (iata: string) =>
   hostRegex(`(${Object.values(atAirport(iata.toLowerCase())).join("|")})`);
 
+export const MAPPING_URL = "https://redirector.googlevideo.com/report_mapping?di=no";
+
+// The cluster name in a line from MAPPING_URL, e.g. "<visitor ip> => tdc-cph5 (94.189.0.0/17)".
+export const mappedCluster = (s: string) =>
+  /=>\s*([a-z0-9]+(?:-[a-z0-9]+)*)\b/i.exec(s)?.[1].toLowerCase() ?? null;
+
 // Exactly these clusters (encoded sn- labels), on any node.
 export const buildLabelsRegex = (labels: string[]) => hostRegex(`(${labels.join("|")})`);
 
