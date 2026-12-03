@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   CircularProgress,
-  Link,
   MenuItem,
   Stack,
   Table,
@@ -214,19 +213,28 @@ export function GgcHistory({
   };
 
   const q = search.trim().toLowerCase();
-  const filtered = rows.filter(
-    (r) =>
-      (kind === ANY || r.cluster.kind === kind) &&
-      (isp === ANY || r.isp === isp) &&
-      (airport === ANY || r.airport === airport) &&
-      (!q ||
-        r.name.includes(q) ||
-        r.label.includes(q) ||
-        (!!r.place &&
-          `${r.place[0]} ${countryName(r.place[1])}`
-            .toLowerCase()
-            .includes(q))),
-  );
+  // skip leaves one filter out, so each dropdown lists only what the other filters leave.
+  const matches = (r: Row, skip?: "isp" | "airport") =>
+    (kind === ANY || r.cluster.kind === kind) &&
+    (skip === "isp" || isp === ANY || r.isp === isp) &&
+    (skip === "airport" || airport === ANY || r.airport === airport) &&
+    (!q ||
+      r.name.includes(q) ||
+      r.label.includes(q) ||
+      (!!r.place &&
+        `${r.place[0]} ${countryName(r.place[1])}`
+          .toLowerCase()
+          .includes(q)));
+  const filtered = rows.filter((r) => matches(r));
+  // The selected value stays listed even when nothing else matches it.
+  const ispOptions = uniq([
+    ...rows.filter((r) => matches(r, "isp")).map((r) => r.isp),
+    isp,
+  ]);
+  const airportOptions = uniq([
+    ...rows.filter((r) => matches(r, "airport")).map((r) => r.airport),
+    airport, // also keeps a code typed in the decoder selectable when no cluster has it
+  ]).sort(byPlace);
   const hostCount = filtered.reduce((n, r) => n + r.nodes.length, 0);
   const loading = entries === null || catalog === null;
 
@@ -317,7 +325,7 @@ export function GgcHistory({
               sx={{ minWidth: 160 }}
             >
               <MenuItem value={ANY}>All ISPs</MenuItem>
-              {uniq(rows.map((r) => r.isp)).map((v) => (
+              {ispOptions.map((v) => (
                 <MenuItem key={v} value={v}>
                   {v}
                 </MenuItem>
@@ -334,12 +342,7 @@ export function GgcHistory({
               sx={{ minWidth: 160 }}
             >
               <MenuItem value={ANY}>All locations</MenuItem>
-              {uniq([
-                ...rows.map((r) => r.airport),
-                airport,
-              ]) /* keep a typed code with no rows selectable */
-                .sort(byPlace)
-                .map((v) => {
+              {airportOptions.map((v) => {
                   const p = placeOf.get(v);
                   return (
                     <MenuItem key={v} value={v}>
