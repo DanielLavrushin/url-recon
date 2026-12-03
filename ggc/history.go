@@ -1,9 +1,11 @@
-// Package ggc keeps a file-backed history of googlevideo cache clusters users have decoded.
+// Package ggc keeps file-backed lists of googlevideo cache clusters: the ones users have
+// decoded (History) and a daily DNS-checked catalog of every known one (Catalog).
 package ggc
 
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"regexp"
@@ -129,19 +131,25 @@ func (h *History) evictOldest() {
 	}
 }
 
-// save writes atomically (tmp file then rename), like the scan cache.
 func (h *History) save() {
 	data, err := json.MarshalIndent(h.entries, "", "  ")
 	if err != nil {
 		log.Printf("GGC history: failed to marshal: %v", err)
 		return
 	}
-	tmp := h.path + ".tmp"
+	if err := writeAtomic(h.path, data); err != nil {
+		log.Printf("GGC history: %v", err)
+	}
+}
+
+// writeAtomic writes a tmp file then renames it, like the scan cache.
+func writeAtomic(path string, data []byte) error {
+	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, data, 0644); err != nil {
-		log.Printf("GGC history: failed to write %s: %v", tmp, err)
-		return
+		return fmt.Errorf("failed to write %s: %w", tmp, err)
 	}
-	if err := os.Rename(tmp, h.path); err != nil {
-		log.Printf("GGC history: failed to rename %s -> %s: %v", tmp, h.path, err)
+	if err := os.Rename(tmp, path); err != nil {
+		return fmt.Errorf("failed to rename %s -> %s: %w", tmp, path, err)
 	}
+	return nil
 }

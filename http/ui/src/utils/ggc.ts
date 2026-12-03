@@ -108,4 +108,7 @@ export function buildRegex(info: GgcInfo, scope: RegexScope): string {
 export const buildAirportRegex = (iata: string) =>
   hostRegex(`(${Object.values(atAirport(iata.toLowerCase())).join("|")})`);
 
+// Exactly these clusters (encoded sn- labels), on any node.
+export const buildLabelsRegex = (labels: string[]) => hostRegex(`(${labels.join("|")})`);
+
 export const isAirportCode = (s: string) => /^[a-z]{3}$/i.test(s.trim());

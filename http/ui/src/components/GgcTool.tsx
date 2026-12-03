@@ -274,8 +274,8 @@ export function GgcTool({ active }: Readonly<{ active: boolean }>) {
             <SectionTitle>Firewall regex</SectionTitle>
             <CodeBox label="regex" value={buildAirportRegex(airport)} />
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              Matches every ISP, Google and lc cluster at {where}, on any node. Clusters seen there are
-              listed in the history below.
+              Matches every ISP, Google and lc cluster at {where}, on any node. Known clusters there are
+              listed below.
             </Typography>
           </Box>
         </Stack>

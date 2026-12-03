@@ -33,6 +33,8 @@ var jobManager *jobs.Manager
 
 var ggcHistory *ggc.History
 
+var ggcCatalog *ggc.Catalog
+
 // Each page visit sends a host at most once, so 20 a minute is far above normal use.
 var ggcLimiter = ggc.NewLimiter(20, time.Minute)
 
@@ -61,6 +63,9 @@ func main() {
 	}
 	ggcHistory = ggc.Open(filepath.Join(filepath.Dir(exe), "ggc_history.json"))
 	http.HandleFunc("/api/ggc", csrfProtection(handleGGC))
+	ggcCatalog = ggc.OpenCatalog(filepath.Join(filepath.Dir(exe), "ggc_catalog.json"))
+	go ggcCatalog.Run(ggcHistory)
+	http.HandleFunc("/api/ggc/catalog", handleGGCCatalog)
 
 	distFS, err := fs.Sub(uiFS, "http/ui/dist")
 	if err != nil {
@@ -281,6 +286,23 @@ func handleGGC(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// The catalog is a few hundred KB of JSON and nothing in front of the app compresses it.
+func handleGGCCatalog(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	plain, gz := ggcCatalog.JSON()
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Vary", "Accept-Encoding")
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Write(gz)
+		return
+	}
+	w.Write(plain)
 }
 
 func handleQueueStats(w http.ResponseWriter, r *http.Request) {

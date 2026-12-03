@@ -1,5 +1,5 @@
 // Run: node --experimental-strip-types scripts/ggc.check.ts
-import { parseGgc, buildHost, buildRegex, buildAirportRegex, isAirportCode, decodeCluster, encodeCluster, segments } from "../src/utils/ggc.ts";
+import { parseGgc, buildHost, buildRegex, buildAirportRegex, buildLabelsRegex, isAirportCode, decodeCluster, encodeCluster, segments } from "../src/utils/ggc.ts";
 import { countryName, place, type Places } from "../src/utils/iata.ts";
 import iata from "../src/data/iata.json" with { type: "json" };
 
@@ -45,6 +45,8 @@ const svo = new RegExp(buildAirportRegex("SVO"));
 for (const n of ["vimpelcom-svo3", "mts-svo12", "svo05s12", "lcsvoa-ap"]) eq([n, svo.test(buildHost(n, "rr4"))], [n, true]);
 eq(svo.test("r2.sn-" + encodeCluster("svo05s12") + ".c.youtube.com"), true);
 for (const n of ["vimpelcom-led1", "dme01s02", "lcarnb-ac", "svoboda-led1"]) eq([n, svo.test(buildHost(n))], [n, false]);
+const two = new RegExp(buildLabelsRegex([encodeCluster("vimpelcom-svo3"), encodeCluster("mts-svo1")]));
+for (const [n, want] of [["vimpelcom-svo3", true], ["mts-svo1", true], ["mts-svo12", false]] as const) eq([n, two.test(buildHost(n, "rr7"))], [n, want]);
 eq([isAirportCode(" Svo "), isAirportCode("svo1"), isAirportCode("sv")], [true, false, false]);
 const places = iata as unknown as Places;
 eq(place(places, "SVO"), ["Moscow", "RU"]);
