@@ -18,7 +18,13 @@ import {
 } from "@mui/material";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import CheckIcon from "@mui/icons-material/Check";
-import { buildHost, buildLabelsRegex, decodeCluster, classify, type ClusterKind } from "../utils/ggc";
+import {
+  buildHost,
+  buildLabelsRegex,
+  decodeCluster,
+  classify,
+  type ClusterKind,
+} from "../utils/ggc";
 import { countryName, place, usePlaces } from "../utils/iata";
 import { Flag } from "./Flag";
 
@@ -57,7 +63,11 @@ const KIND_LABEL: Record<ClusterKind["kind"], string> = {
   unknown: "Unknown",
 };
 
-const SOURCE_LABEL: Record<string, string> = { user: "Lookups", crt: "crt.name", guess: "Guessed" };
+const SOURCE_LABEL: Record<string, string> = {
+  user: "Lookups",
+  crt: "crt.name",
+  guess: "Guessed",
+};
 
 const MAX_ROWS = 100;
 const ANY = "";
@@ -65,7 +75,11 @@ const ANY = "";
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort();
 
 // text is a function so the (possibly long) list is only built on click.
-function CopyButton({ label, text, disabled }: Readonly<{ label: string; text: () => string; disabled: boolean }>) {
+function CopyButton({
+  label,
+  text,
+  disabled,
+}: Readonly<{ label: string; text: () => string; disabled: boolean }>) {
   const [copied, setCopied] = useState(false);
   return (
     <Button
@@ -89,7 +103,11 @@ export function GgcHistory({
   refreshKey,
   airport: airportFilter,
   onPick,
-}: Readonly<{ refreshKey: number; airport?: string; onPick: (host: string) => void }>) {
+}: Readonly<{
+  refreshKey: number;
+  airport?: string;
+  onPick: (host: string) => void;
+}>) {
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -105,7 +123,9 @@ export function GgcHistory({
   useEffect(() => {
     let cancelled = false;
     fetch("/api/ggc")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((r) =>
+        r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)),
+      )
       .then((data: HistoryEntry[]) => {
         if (!cancelled) {
           setEntries(data);
@@ -122,7 +142,9 @@ export function GgcHistory({
   useEffect(() => {
     let cancelled = false;
     fetch("/api/ggc/catalog")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((r) =>
+        r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)),
+      )
       .then((data: Catalog) => !cancelled && setCatalog(data))
       .catch((e: Error) => {
         if (!cancelled) {
@@ -135,21 +157,29 @@ export function GgcHistory({
     };
   }, []);
 
-  const checked = catalog?.updated && !catalog.updated.startsWith("0001") ? new Date(catalog.updated) : null;
+  const checked =
+    catalog?.updated && !catalog.updated.startsWith("0001")
+      ? new Date(catalog.updated)
+      : null;
 
   // Looked-up clusters first, most recent first, then the rest of the catalog by name.
   const rows: Row[] = useMemo(() => {
     const known = new Map((catalog?.clusters ?? []).map((c) => [c.label, c]));
     // A lookup the last daily DNS check did not find has gone away since.
-    const gone = (e: HistoryEntry) => !!checked && new Date(e.last_seen) < checked && !known.has(e.label);
-    const lookedUp = new Map((entries ?? []).filter((e) => !gone(e)).map((e) => [e.label, e]));
+    const gone = (e: HistoryEntry) =>
+      !!checked && new Date(e.last_seen) < checked && !known.has(e.label);
+    const lookedUp = new Map(
+      (entries ?? []).filter((e) => !gone(e)).map((e) => [e.label, e]),
+    );
     const toRow = (label: string): Row => {
       const name = decodeCluster(label);
       const cluster = classify(name);
       const e = lookedUp.get(label);
       const k = known.get(label);
       // The catalog knows every node; a lookup only the ones people pasted.
-      const nodes = k ? Array.from({ length: k.nodes }, (_, i) => `rr${i + 1}`) : (e?.nodes ?? []);
+      const nodes = k
+        ? Array.from({ length: k.nodes }, (_, i) => `rr${i + 1}`)
+        : (e?.nodes ?? []);
       return {
         label,
         name,
@@ -176,7 +206,11 @@ export function GgcHistory({
     const pa = placeOf.get(a);
     const pb = placeOf.get(b);
     if (!pa || !pb) return pa ? -1 : pb ? 1 : a.localeCompare(b);
-    return countryName(pa[1]).localeCompare(countryName(pb[1])) || pa[0].localeCompare(pb[0]) || a.localeCompare(b);
+    return (
+      countryName(pa[1]).localeCompare(countryName(pb[1])) ||
+      pa[0].localeCompare(pb[0]) ||
+      a.localeCompare(b)
+    );
   };
 
   const q = search.trim().toLowerCase();
@@ -185,35 +219,47 @@ export function GgcHistory({
       (kind === ANY || r.cluster.kind === kind) &&
       (isp === ANY || r.isp === isp) &&
       (airport === ANY || r.airport === airport) &&
-      (!q || r.name.includes(q) || r.label.includes(q) || (!!r.place && `${r.place[0]} ${countryName(r.place[1])}`.toLowerCase().includes(q)))
+      (!q ||
+        r.name.includes(q) ||
+        r.label.includes(q) ||
+        (!!r.place &&
+          `${r.place[0]} ${countryName(r.place[1])}`
+            .toLowerCase()
+            .includes(q))),
   );
   const hostCount = filtered.reduce((n, r) => n + r.nodes.length, 0);
   const loading = entries === null || catalog === null;
 
   return (
     <Box>
-      <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600, mb: 0.5 }}>
+      <Typography
+        variant="subtitle1"
+        component="h3"
+        sx={{ fontWeight: 600, mb: 0.5 }}
+      >
         Known clusters
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Live cache clusters from lookups made here, from{" "}
-        <Link href="https://crt.name" target="_blank" rel="noopener">
-          crt.name
-        </Link>
-        's subdomain index, and from guessing nearby site numbers. Every one is checked in DNS once a day
-        {checked ? ` (last on ${checked.toLocaleDateString()})` : ""}. Filter by town or ISP, then copy the hosts or a
-        regex, or pick a cluster to open it in the decoder.
+        Filter by town or ISP, then copy the hosts or a regex, or pick a cluster
+        to open it in the decoder.
       </Typography>
 
-      {error && <Alert severity="error">Could not load the lookup history ({error}). Reload the page to try again.</Alert>}
+      {error && (
+        <Alert severity="error">
+          Could not load the lookup history ({error}). Reload the page to try
+          again.
+        </Alert>
+      )}
       {catalogError && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          Could not load the cluster catalog ({catalogError}), so only lookups made here are listed.
+          Could not load the cluster catalog ({catalogError}), so only lookups
+          made here are listed.
         </Alert>
       )}
       {!error && !catalogError && catalog && !checked && (
         <Alert severity="info" sx={{ mb: 2 }}>
-          The first DNS check of the catalog is still running, so only lookups made here are listed for now.
+          The first DNS check of the catalog is still running, so only lookups
+          made here are listed for now.
         </Alert>
       )}
       {!error && loading && (
@@ -230,7 +276,11 @@ export function GgcHistory({
 
       {!error && !loading && rows.length > 0 && (
         <>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ mb: 2 }}>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={2}
+            sx={{ mb: 2 }}
+          >
             <TextField
               size="small"
               label="Search"
@@ -239,7 +289,16 @@ export function GgcHistory({
               onChange={(e) => setSearch(e.target.value)}
               sx={{ flex: 1 }}
             />
-            <TextField select size="small" SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }} label="Type" value={kind} onChange={(e) => setKind(e.target.value)} sx={{ minWidth: 160 }}>
+            <TextField
+              select
+              size="small"
+              SelectProps={{ displayEmpty: true }}
+              InputLabelProps={{ shrink: true }}
+              label="Type"
+              value={kind}
+              onChange={(e) => setKind(e.target.value)}
+              sx={{ minWidth: 160 }}
+            >
               <MenuItem value={ANY}>All types</MenuItem>
               {Object.entries(KIND_LABEL).map(([k, label]) => (
                 <MenuItem key={k} value={k}>
@@ -247,7 +306,16 @@ export function GgcHistory({
                 </MenuItem>
               ))}
             </TextField>
-            <TextField select size="small" SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }} label="ISP" value={isp} onChange={(e) => setIsp(e.target.value)} sx={{ minWidth: 160 }}>
+            <TextField
+              select
+              size="small"
+              SelectProps={{ displayEmpty: true }}
+              InputLabelProps={{ shrink: true }}
+              label="ISP"
+              value={isp}
+              onChange={(e) => setIsp(e.target.value)}
+              sx={{ minWidth: 160 }}
+            >
               <MenuItem value={ANY}>All ISPs</MenuItem>
               {uniq(rows.map((r) => r.isp)).map((v) => (
                 <MenuItem key={v} value={v}>
@@ -255,9 +323,21 @@ export function GgcHistory({
                 </MenuItem>
               ))}
             </TextField>
-            <TextField select size="small" SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }} label="Location" value={airport} onChange={(e) => setAirport(e.target.value)} sx={{ minWidth: 160 }}>
+            <TextField
+              select
+              size="small"
+              SelectProps={{ displayEmpty: true }}
+              InputLabelProps={{ shrink: true }}
+              label="Location"
+              value={airport}
+              onChange={(e) => setAirport(e.target.value)}
+              sx={{ minWidth: 160 }}
+            >
               <MenuItem value={ANY}>All locations</MenuItem>
-              {uniq([...rows.map((r) => r.airport), airport]) /* keep a typed code with no rows selectable */
+              {uniq([
+                ...rows.map((r) => r.airport),
+                airport,
+              ]) /* keep a typed code with no rows selectable */
                 .sort(byPlace)
                 .map((v) => {
                   const p = placeOf.get(v);
@@ -267,7 +347,14 @@ export function GgcHistory({
                         <>
                           <Flag cc={p[1]} />
                           {p[0]}
-                          <Box component="span" sx={{ ml: 1, color: "text.secondary", fontFamily: "monospace" }}>
+                          <Box
+                            component="span"
+                            sx={{
+                              ml: 1,
+                              color: "text.secondary",
+                              fontFamily: "monospace",
+                            }}
+                          >
                             {v}
                           </Box>
                         </>
@@ -280,11 +367,22 @@ export function GgcHistory({
             </TextField>
           </Stack>
 
-          <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            alignItems="center"
+            useFlexGap
+            flexWrap="wrap"
+            sx={{ mb: 2 }}
+          >
             <CopyButton
               label={`Copy ${hostCount} hosts`}
               disabled={hostCount === 0}
-              text={() => filtered.flatMap((r) => r.nodes.map((n) => buildHost(r.name, n))).join("\n")}
+              text={() =>
+                filtered
+                  .flatMap((r) => r.nodes.map((n) => buildHost(r.name, n)))
+                  .join("\n")
+              }
             />
             <CopyButton
               label="Copy regex"
@@ -292,15 +390,22 @@ export function GgcHistory({
               text={() => buildLabelsRegex(filtered.map((r) => r.label))}
             />
             <Typography variant="body2" color="text.secondary">
-              For the {filtered.length} clusters that match. The regex covers exactly these; type an airport code
-              such as svo above for one that also matches clusters nobody has found yet.
+              For the {filtered.length} clusters that match. The regex covers
+              exactly these; type an airport code such as svo above for one that
+              also matches clusters nobody has found yet.
             </Typography>
           </Stack>
 
-          <Typography variant="caption" color="text.secondary" sx={{ display: { xs: "block", md: "none" }, mb: 0.5 }}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: { xs: "block", md: "none" }, mb: 0.5 }}
+          >
             Swipe the table sideways to see all columns.
           </Typography>
-          <TableContainer sx={{ border: 1, borderColor: "divider", borderRadius: 1 }}>
+          <TableContainer
+            sx={{ border: 1, borderColor: "divider", borderRadius: 1 }}
+          >
             <Table size="small">
               <TableHead>
                 <TableRow>
@@ -320,12 +425,25 @@ export function GgcHistory({
                     <TableCell>
                       <Button
                         size="small"
-                        onClick={() => onPick(buildHost(r.name, r.nodes[0] ?? "rr1"))}
-                        sx={{ fontFamily: "monospace", textTransform: "none", p: 0, minWidth: 0, justifyContent: "flex-start" }}
+                        onClick={() =>
+                          onPick(buildHost(r.name, r.nodes[0] ?? "rr1"))
+                        }
+                        sx={{
+                          fontFamily: "monospace",
+                          textTransform: "none",
+                          p: 0,
+                          minWidth: 0,
+                          justifyContent: "flex-start",
+                        }}
                       >
                         {r.name}
                       </Button>
-                      <Typography variant="caption" color="text.secondary" component="div" sx={{ fontFamily: "monospace" }}>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        component="div"
+                        sx={{ fontFamily: "monospace" }}
+                      >
                         sn-{r.label}
                       </Typography>
                     </TableCell>
@@ -341,21 +459,44 @@ export function GgcHistory({
                         r.airport || "–"
                       )}
                       {r.place && (
-                        <Typography variant="caption" color="text.secondary" component="div" sx={{ fontFamily: "monospace" }}>
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          component="div"
+                          sx={{ fontFamily: "monospace" }}
+                        >
                           {r.airport}
                         </Typography>
                       )}
                     </TableCell>
-                    <TableCell sx={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{r.nodesText}</TableCell>
-                    <TableCell>{r.sources.map((s) => SOURCE_LABEL[s] ?? s).join(", ")}</TableCell>
+                    <TableCell
+                      sx={{ fontFamily: "monospace", whiteSpace: "nowrap" }}
+                    >
+                      {r.nodesText}
+                    </TableCell>
+                    <TableCell>
+                      {r.sources.map((s) => SOURCE_LABEL[s] ?? s).join(", ")}
+                    </TableCell>
                     <TableCell align="right">{r.count || "–"}</TableCell>
-                    <TableCell sx={{ whiteSpace: "nowrap" }}>{r.last_seen ? new Date(r.last_seen).toLocaleString() : "–"}</TableCell>
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>
+                      {r.last_seen
+                        ? new Date(r.last_seen).toLocaleString()
+                        : "–"}
+                    </TableCell>
                   </TableRow>
                 ))}
                 {filtered.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={8} sx={{ textAlign: "center", color: "text.secondary", py: 3 }}>
-                      No clusters match these filters. Clear a filter to see more.
+                    <TableCell
+                      colSpan={8}
+                      sx={{
+                        textAlign: "center",
+                        color: "text.secondary",
+                        py: 3,
+                      }}
+                    >
+                      No clusters match these filters. Clear a filter to see
+                      more.
                     </TableCell>
                   </TableRow>
                 )}
